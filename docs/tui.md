@@ -26,9 +26,12 @@ From 100 columns, the two panes are side by side. On a narrower terminal, dojo s
 `Enter` on a bookmark opens its view:
 
 - At the top, the state of the bookmark: the local change, and one line per remote. Each line tells you if the remote is the same as your bookmark, has commits that you do not have (`y` sync), or does not have your commits (`p` push).
-- Below, the log of the bookmark's changes: from `trunk()` to the bookmark, the commits of its remote copies (for example new commits on `origin`), and your working copy when it is on top of the bookmark. A bookmark without own changes (for example `main`) shows its recent history.
+- **In `<bookmark>`**: the changes that the bookmark contains, from `trunk()` to the bookmark and the commits of its remote copies (for example new commits on `origin`). These are the changes that you get when you switch to the bookmark or fetch it. The same list as `jj log -r 'trunk()..<bookmark>'`. A bookmark without own changes (for example `main`) shows its recent history.
+- **After `<bookmark>`, not in it**: shown only when your working copy is on top of the local bookmark. These are the changes from the bookmark up to your working copy (`jj log -r '<bookmark>..@'`). They are not in the bookmark, and a push of the bookmark does not send them. From 100 columns, this log is left of the "In" log. On a narrower terminal, it is above it.
 
-`j`/`k` select a change, and `Enter` opens it. `s`, `p`, `y`, and `P` act on this bookmark.
+`j`/`k` select a change, and `Enter` opens it. `Tab` moves between the two logs. `s`, `p`, `y`, and `P` act on this bookmark.
+
+`b` in the "After" log sets the bookmark to the selected change (`jj bookmark set --revision <change> -- <bookmark>`). The selected change and the changes below it become part of the bookmark. dojo selects the newest change with content first, because the working copy is often an empty change. jj refuses to move a bookmark backwards or sideways. The bookmark moves only in your local repo: press `p` to push it.
 
 ### Change detail
 
@@ -96,6 +99,7 @@ Commands that need the terminal (`jj describe`, `jj squash` when jj asks for a d
 | Key | Action |
 |---|---|
 | `Tab`, `←`, `→` | Switch between the log pane and the bookmarks pane (`h` log, `l` bookmarks) |
+| `Tab` (bookmark view) | Switch between the "After" log and the "In" log |
 | `j` `k` `↑` `↓` | Move the selection (`g` / `G`: first / last) |
 | `Enter` | Log: open the change detail. Bookmarks: open the bookmark view |
 | `Esc`, `q` | Go back. On the first screen, `q` quits |
@@ -110,6 +114,7 @@ Commands that need the terminal (`jj describe`, `jj squash` when jj asks for a d
 | `S` | Squash the change into its parent (`jj squash --revision <id>`) |
 | `a` | Abandon the change (`jj abandon <id>`) |
 | `x` | Split the change (`jj split --revision <id>`, opens the diff editor) |
+| `b` | Bookmark view, "After" log: set the bookmark to the selected change (`jj bookmark set --revision <id> -- <bookmark>`) |
 | `u` | Undo the last jj operation (`jj undo`) |
 | `o` | Operation log (`Esc` goes back) |
 | `w` | Open the workspace view. `q` there comes back to the home view |

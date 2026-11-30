@@ -24,6 +24,7 @@ dojo is a fork of [daeh/jujutsu-gi](https://github.com/daeh/jujutsu-gi) (`ji`). 
 - The command preview starts with "What changes": your files, the local repo, and the remotes (for example "Sync does not push", or "`gh pr create` creates a pull request on GitHub").
 - The home footer names the remotes (`p push→sundae`, `y sync←origin`, `P PR`/`P MR`) and always shows `? keys` and `w workspaces`. The header shows the current jj workspace.
 - `q` in the workspace view goes back to the home view when `w` opened it. The workspace hint `s sync` is now `s sync 2 workspaces`.
+- Bookmark view: two logs. "In <bookmark>" shows only the changes that the bookmark contains. "After <bookmark>, not in it" shows your changes on top of the bookmark, up to the working copy. `Tab` moves between them, and `b` sets the bookmark to the selected later change (`jj bookmark set`). Before, one log mixed both, so changes after the bookmark looked like part of it.
 - CI on Linux (latest jj and jj 0.47) and macOS; a release workflow with static musl binaries for x86_64 and aarch64 Linux and a `SHA256SUMS` file.
 
 

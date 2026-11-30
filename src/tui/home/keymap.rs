@@ -212,6 +212,18 @@ pub(crate) const KEYS: &[KeyInfo] = &[
         places: MAIN,
     },
     KeyInfo {
+        key: "b",
+        code: KeyCode::Char('b'),
+        name: "Set the bookmark to the change (jj bookmark set)",
+        group: Group::Local,
+        files: NO_CHANGE,
+        repo: "Moves {bookmark} forward to the change that you select in the \
+               \"After\" log. That change and the changes below it become part of \
+               {bookmark}. jj refuses to move it backwards or sideways.",
+        remote: "No change. Push (p) uploads the new place of {bookmark}.",
+        places: &[Place::Bookmark],
+    },
+    KeyInfo {
         key: "u",
         code: KeyCode::Char('u'),
         name: "Undo the last jj operation",
@@ -241,7 +253,7 @@ pub(crate) const KEYS: &[KeyInfo] = &[
         files: "",
         repo: "",
         remote: "",
-        places: &[Place::Home, Place::Detail],
+        places: &[Place::Home, Place::Bookmark, Place::Detail],
     },
     KeyInfo {
         key: "w",

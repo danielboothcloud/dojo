@@ -1,0 +1,18 @@
+ dojo  dojo  @ rtssmotx on fix/goals  workspace default (w)  push → sundae
+╭ Bookmark ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│fix/goals  local qsspzlzn                                                                                                                 │
+│@sundae  same as local                                                                                                                    │
+│@origin  1 local commit not on origin (not tracked)  (forge)                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭ After fix/goals, not in it · b: set fix/goals here ────────────────╮╭ In fix/goals ──────────────────────────────────────────────────────╮
+│ @  rtssmotx test@example.com 2026-11-25 15:30 3d015f14             ││▶○  qsspzlzn forge@example.com 2026-11-25 14:00 fix/goals 72fc598a  │
+│ │  (empty) (no description set)                                    ││ │  fix goals                                                       │
+│▶○  lkwnymxp test@example.com 2026-11-25 15:00 5e1a7c02             ││ ◆  npppruzt forge@example.com 2026-11-25 13:00 main 0963c234       │
+│ │  test goals                                                      ││ │  add goals                                                       │
+│ ~                                                                  ││ ~                                                                  │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+╰────────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────────────────────╯
+
+ Esc back  ? keys  w workspaces  Enter change  Tab in/after  b set fix/goals  p push→sundae  y sync←origin  P PR  s switch  n new

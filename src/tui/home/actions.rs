@@ -88,6 +88,7 @@ impl HomeAction {
                 Some("abandon") => "a",
                 Some("split") => "x",
                 Some("undo") => "u",
+                Some("bookmark") if args.get(1).is_some_and(|a| a == "set") => "b",
                 _ => return None,
             },
         })
@@ -99,6 +100,8 @@ impl HomeAction {
             Self::Switch(b) | Self::Push(Some(b)) | Self::Sync(b) | Self::Pr(b) => Some(b),
             Self::PushAs { name, .. } => Some(name),
             Self::PushChange(_) => Some("a new push-* bookmark"),
+            // `jj bookmark set ... -- <name>`: the name is last.
+            Self::Jj { args, .. } if self.key() == Some("b") => args.last().map(String::as_str),
             _ => None,
         }
     }
@@ -448,10 +451,15 @@ mod tests {
             HomeAction::Pr("b".into()),
             HomeAction::jj("Undo", &["undo"], "", false),
             HomeAction::jj("Split", &["split", "--revision", "abc"], "", true),
+            crate::tui::home::state::set_bookmark("b", "abc"),
         ];
         for a in actions {
             assert!(a.effect(&words).is_some(), "{a:?} has no effect text");
         }
+        let set = crate::tui::home::state::set_bookmark("fix/goals", "abc")
+            .effect(&words)
+            .unwrap();
+        assert!(set.repo.contains("Moves fix/goals forward"), "{}", set.repo);
         let sync = HomeAction::Sync("fix/goals".into()).effect(&words).unwrap();
         assert!(
             sync.repo.contains("to fix/goals on the forge"),

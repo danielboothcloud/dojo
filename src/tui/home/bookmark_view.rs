@@ -1,17 +1,37 @@
-//! Bookmark view: the state of one bookmark on each remote, and the log of
-//! the changes on it (from `trunk()` to the bookmark, its remote copies,
-//! and your working copy when it is on top of the bookmark).
+//! Bookmark view: the state of one bookmark on each remote, and two logs:
+//!
+//! - **In the bookmark**: the changes that the bookmark contains, from
+//!   `trunk()` to the bookmark and its remote copies. These are the changes
+//!   that you get when you switch to the bookmark or fetch it.
+//! - **After the bookmark**: your changes on top of the local bookmark, up
+//!   to the working copy. They are not in the bookmark. `b` sets the
+//!   bookmark to the selected one of them (`jj bookmark set`).
 
 use ratatui::prelude::*;
 use ratatui::widgets::{Block, BorderType, Paragraph};
 
 use super::log_pane::LogPane;
-use super::view::{border_style, dim, key_style};
+use super::view::{WIDE, border_style, dim, key_style};
 use crate::jujutsu::bookmarks::BookmarkRow;
+
+/// The two logs of the view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// The changes in the bookmark.
+    In,
+    /// The changes after the local bookmark, up to the working copy.
+    After,
+}
 
 pub(crate) struct BookmarkView {
     pub row: BookmarkRow,
+    /// The changes in the bookmark.
     pub log: LogPane,
+    /// The changes after the local bookmark. `None`: there are none (or
+    /// there is no local bookmark).
+    pub after: Option<LogPane>,
+    /// The log that the keys act on.
+    pub focus: Part,
     /// Remote columns, push remote first.
     pub remotes: Vec<String>,
     pub push_remote: String,
@@ -19,6 +39,32 @@ pub(crate) struct BookmarkView {
     /// The bookmark has no commits after `trunk()`: the log shows its
     /// recent history instead.
     pub history_only: bool,
+}
+
+impl BookmarkView {
+    /// The log that has the focus.
+    pub(crate) fn focused_log(&mut self) -> &mut LogPane {
+        match (self.focus, self.after.as_mut()) {
+            (Part::After, Some(after)) => after,
+            _ => &mut self.log,
+        }
+    }
+
+    /// The selected change of the log that has the focus.
+    pub(crate) fn selected_change(&self) -> Option<&str> {
+        match (self.focus, self.after.as_ref()) {
+            (Part::After, Some(after)) => after.selected_change(),
+            _ => self.log.selected_change(),
+        }
+    }
+
+    /// Move the focus to the other log (when there are two).
+    pub(crate) fn toggle_focus(&mut self) {
+        self.focus = match self.focus {
+            Part::In if self.after.is_some() => Part::After,
+            _ => Part::In,
+        };
+    }
 }
 
 /// A jj string literal for a revset (`"name"`, escaped).
@@ -32,15 +78,24 @@ pub(crate) fn tips(name: &str) -> String {
     format!("(bookmarks(exact:{q}) | remote_bookmarks(exact:{q}))")
 }
 
-/// Revsets of the view: the bookmark's own changes (with `trunk()` as the
-/// base and the path to `@`), and its recent history (when it has no own
-/// changes, for example `main`).
+/// Revsets of the "in the bookmark" log: the bookmark's own changes (with
+/// `trunk()` as the base), and its recent history (when it has no own
+/// changes, for example `main`). Neither contains changes after the
+/// bookmark.
 pub(crate) fn revsets(name: &str) -> (String, String) {
     let t = tips(name);
     (
-        format!("trunk() | (trunk()..({t} | ({t}:: & ::@)))"),
-        format!("ancestors({t}, 15) | ({t}:: & ::@)"),
+        format!("trunk() | trunk()..{t}"),
+        format!("ancestors({t}, 15)"),
     )
+}
+
+/// Revset of the "after the bookmark" log: the descendants of the local
+/// bookmark that are ancestors of the working copy, without the changes
+/// of the bookmark and its remote copies.
+pub(crate) fn after(name: &str) -> String {
+    let local = format!("bookmarks(exact:{})", literal(name));
+    format!("({local}:: & ::@) ~ ::{}", tips(name))
 }
 
 /// Revset whose size tells whether the bookmark has own changes.
@@ -155,15 +210,27 @@ pub(crate) fn draw(frame: &mut Frame, area: Rect, view: &mut BookmarkView) {
         .border_type(BorderType::Rounded)
         .border_style(border_style(false));
     frame.render_widget(Paragraph::new(summary).block(block), top);
-    let title = if view.history_only {
-        format!(
-            " History of {} (no own changes after trunk) ",
-            view.row.name
-        )
+    let name = &view.row.name;
+    let in_title = if view.history_only {
+        format!(" History of {name} (no own changes after trunk) ")
     } else {
-        format!(" Changes on {} ", view.row.name)
+        format!(" In {name} ")
     };
-    view.log.draw(frame, body, true, &title);
+    let Some(after) = view.after.as_mut() else {
+        view.log.draw(frame, body, true, &in_title);
+        return;
+    };
+    // The later changes first: the two logs read as one graph, newest at
+    // the top (or on the left).
+    let [first, second] = if body.width >= WIDE {
+        Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).areas(body)
+    } else {
+        Layout::vertical([Constraint::Percentage(40), Constraint::Percentage(60)]).areas(body)
+    };
+    let after_title = format!(" After {name}, not in it · b: set {name} here ");
+    after.draw(frame, first, view.focus == Part::After, &after_title);
+    view.log
+        .draw(frame, second, view.focus == Part::In, &in_title);
 }
 
 #[cfg(test)]
@@ -177,7 +244,19 @@ mod tests {
             r#"(bookmarks(exact:"fix/goals") | remote_bookmarks(exact:"fix/goals"))"#
         );
         let (own, history) = revsets("a\"b");
-        assert!(own.starts_with("trunk() | (trunk()..((bookmarks(exact:\"a\\\"b\")"));
+        assert!(own.starts_with("trunk() | trunk()..(bookmarks(exact:\"a\\\"b\")"));
         assert!(history.starts_with("ancestors((bookmarks(exact:\"a\\\"b\")"));
+        assert_eq!(
+            after("b"),
+            r#"(bookmarks(exact:"b"):: & ::@) ~ ::(bookmarks(exact:"b") | remote_bookmarks(exact:"b"))"#
+        );
+    }
+
+    #[test]
+    fn the_logs_do_not_mix() {
+        // The "in" log has no path to the working copy any more.
+        let (own, history) = revsets("b");
+        assert!(!own.contains('@'), "{own}");
+        assert!(!history.contains('@'), "{history}");
     }
 }

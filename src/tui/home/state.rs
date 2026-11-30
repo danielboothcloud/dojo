@@ -4,7 +4,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::actions::{HomeAction, Outcome, Preview, offer_action};
-use super::bookmark_view::BookmarkView;
+use super::bookmark_view::{BookmarkView, Part};
 use super::detail::Detail;
 use super::keymap::{self, Place, Words};
 use super::log_pane::LogPane;
@@ -100,20 +100,57 @@ pub(crate) struct Home {
 /// Navigation keys of the bookmark view. `None`: not a navigation key.
 fn bookmark_nav(view: &mut BookmarkView, code: KeyCode) -> Option<Intent> {
     match code {
-        KeyCode::Down | KeyCode::Char('j') => view.log.down(),
-        KeyCode::Up | KeyCode::Char('k') => view.log.up(),
-        KeyCode::Char('g') | KeyCode::Home => view.log.top(),
-        KeyCode::Char('G') | KeyCode::End => view.log.bottom(),
+        KeyCode::Tab | KeyCode::BackTab => view.toggle_focus(),
+        KeyCode::Down | KeyCode::Char('j') => view.focused_log().down(),
+        KeyCode::Up | KeyCode::Char('k') => view.focused_log().up(),
+        KeyCode::Char('g') | KeyCode::Home => view.focused_log().top(),
+        KeyCode::Char('G') | KeyCode::End => view.focused_log().bottom(),
         KeyCode::Enter => {
             return Some(
-                view.log
-                    .selected_change()
+                view.selected_change()
                     .map_or(Intent::None, |c| Intent::OpenDetail(c.to_string())),
             );
         }
         _ => return None,
     }
     Some(Intent::None)
+}
+
+/// The action of `b` in the bookmark view: set the local bookmark to the
+/// selected change of the "after" log. `Err`: why it cannot.
+fn set_bookmark_action(view: &BookmarkView) -> Result<HomeAction, String> {
+    let name = &view.row.name;
+    if view.row.local.is_none() {
+        return Err(format!(
+            "{name} has no local bookmark. Switch to it (s) first."
+        ));
+    }
+    if view.after.is_none() {
+        return Err(format!(
+            "No changes after {name}: your working copy is not on top of it."
+        ));
+    }
+    if view.focus != Part::After {
+        return Err(format!(
+            "Press Tab, then select a change in \"After {name}\"."
+        ));
+    }
+    let change = view
+        .selected_change()
+        .ok_or_else(|| "No change selected.".to_string())?;
+    Ok(set_bookmark(name, short_change(change)))
+}
+
+/// `jj bookmark set` of `name` to `change`. No `--allow-backwards`: jj
+/// refuses a move that is not forward.
+pub(crate) fn set_bookmark(name: &str, change: &str) -> HomeAction {
+    HomeAction::jj(
+        &format!("Set {name} to change {change}"),
+        &["bookmark", "set", "--revision", change, "--", name],
+        "move the bookmark forward to the change; the changes between the old place and \
+         the change become part of the bookmark",
+        false,
+    )
 }
 
 /// Length of change ids in commands (unique in practice, readable).
@@ -194,7 +231,7 @@ impl Home {
     pub(crate) fn target_change(&self) -> Option<String> {
         match &self.screen {
             Screen::Detail(d) => Some(d.info.change_id.clone()),
-            Screen::Bookmark(b) => b.log.selected_change().map(str::to_string),
+            Screen::Bookmark(b) => b.selected_change().map(str::to_string),
             Screen::OpLog(_) => None,
             Screen::Home => match self.focus {
                 Pane::Log => self.log.selected_change().map(str::to_string),
@@ -237,6 +274,15 @@ impl Home {
         let handled = match &mut self.screen {
             Screen::Home => return self.home_key(code),
             Screen::Detail(d) => d.handle_key(code).then_some(Intent::None),
+            Screen::Bookmark(view) if code == KeyCode::Char('b') => {
+                match set_bookmark_action(view) {
+                    Ok(action) => Some(Intent::Preview(action)),
+                    Err(why) => {
+                        self.set_status(why, true);
+                        Some(Intent::None)
+                    }
+                }
+            }
             Screen::Bookmark(view) => bookmark_nav(view, code),
             Screen::OpLog(pane) => {
                 if code == KeyCode::Char('o') {
@@ -633,18 +679,115 @@ pub(crate) mod tests {
         (log_ansi, heads)
     }
 
+    pub(crate) const LATER: &str = "lkwnymxpvoxrtzlqsmnrkouwlpzyyqkt";
+
+    /// The bookmark view of fix/goals: the bookmark and main in the "in"
+    /// log, one change and the working copy in the "after" log.
     pub(crate) fn sample_bookmark_view(home: &Home) -> BookmarkView {
-        let (ansi, heads) = sample_log();
-        let mut log = LogPane::new(&ansi, heads);
+        let wc = "rtssmotxlmvtwkqnzzpyoqklrzvnulnx";
+        let main = "npppruztlspuknmrxvnszvyvlqtuuzrs";
+        let in_ansi = concat!(
+            "○  qsspzlzn forge@example.com 2026-11-25 14:00 fix/goals 72fc598a\n",
+            "│  fix goals\n",
+            "◆  npppruzt forge@example.com 2026-11-25 13:00 main 0963c234\n",
+            "│  add goals\n",
+            "~\n",
+        );
+        let in_heads = [FIX, FIX, main, main]
+            .iter()
+            .map(|s| Some((*s).to_string()))
+            .chain(std::iter::once(None))
+            .collect();
+        let mut log = LogPane::new(in_ansi, in_heads);
         log.select_change(FIX);
+        let after_ansi = concat!(
+            "@  rtssmotx test@example.com 2026-11-25 15:30 3d015f14\n",
+            "│  (empty) (no description set)\n",
+            "○  lkwnymxp test@example.com 2026-11-25 15:00 5e1a7c02\n",
+            "│  test goals\n",
+            "~\n",
+        );
+        let after_heads = [wc, wc, LATER, LATER]
+            .iter()
+            .map(|s| Some((*s).to_string()))
+            .chain(std::iter::once(None))
+            .collect();
+        let mut after = LogPane::new(after_ansi, after_heads);
+        after.select_change(LATER);
         BookmarkView {
             row: home.data.rows[0].clone(),
             log,
+            after: Some(after),
+            focus: Part::In,
             remotes: home.data.remotes.clone(),
             push_remote: "sundae".into(),
             upstream_remote: "origin".into(),
             history_only: false,
         }
+    }
+
+    #[test]
+    fn bookmark_view_sets_the_bookmark_from_the_after_log() {
+        let mut home = Home::new(sample_data());
+        let view = sample_bookmark_view(&home);
+        home.open(Screen::Bookmark(Box::new(view)));
+        // The "in" log has the focus: b explains what to do.
+        assert_eq!(home.handle_key(key('b')), Intent::None);
+        assert!(
+            home.status
+                .as_ref()
+                .is_some_and(|(t, e)| *e && t.contains("Tab"))
+        );
+        // Tab moves to the "after" log; Enter and b act on its change.
+        home.handle_key(code(KeyCode::Tab));
+        assert_eq!(
+            home.handle_key(code(KeyCode::Enter)),
+            Intent::OpenDetail(LATER.into())
+        );
+        match home.handle_key(key('b')) {
+            Intent::Preview(HomeAction::Jj { args, .. }) => assert_eq!(
+                args,
+                vec![
+                    "bookmark",
+                    "set",
+                    "--revision",
+                    "lkwnymxpvoxr",
+                    "--",
+                    "fix/goals"
+                ]
+            ),
+            other => panic!("unexpected {other:?}"),
+        }
+        // Change keys act on the selected change of the "after" log too.
+        home.handle_key(key('k'));
+        match home.handle_key(key('n')) {
+            Intent::Preview(HomeAction::Jj { args, .. }) => {
+                assert_eq!(args, vec!["new", "rtssmotxlmvt"]);
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        // Tab goes back to the "in" log.
+        home.handle_key(code(KeyCode::Tab));
+        assert_eq!(
+            home.handle_key(code(KeyCode::Enter)),
+            Intent::OpenDetail(FIX.into())
+        );
+    }
+
+    #[test]
+    fn set_needs_a_local_bookmark_and_later_changes() {
+        let home = Home::new(sample_data());
+        let mut view = sample_bookmark_view(&home);
+        view.focus = Part::After;
+        view.after = None;
+        let why = set_bookmark_action(&view).unwrap_err();
+        assert!(why.contains("not on top of it"), "{why}");
+        view.row.local = None;
+        let why = set_bookmark_action(&view).unwrap_err();
+        assert!(why.contains("no local bookmark"), "{why}");
+        // Tab does nothing with one log.
+        view.toggle_focus();
+        assert_eq!(view.focus, Part::In);
     }
 
     #[test]

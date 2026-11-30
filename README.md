@@ -92,10 +92,33 @@ Global flags: `--json` (a JSON report with every step, for agents and scripts), 
 `dojo` with no command opens the home view:
 
 - the **log** graph (left) and the **bookmarks** (right, local and per remote), side by side on a wide terminal, one at a time (`Tab`) on a narrow one;
-- `Enter` on a bookmark opens the **bookmark view**: its state on each remote and the log of its changes;
+- `Enter` on a bookmark opens the **bookmark view**: its state on each remote, the changes in it, and your later changes that are not in it yet (`b` sets the bookmark to one of them);
 - `Enter` on a change opens the **change detail**: the description, the changed files, and the diff of each file with line numbers and the changed words marked (`J`/`K` file, `]`/`[` hunk);
-- one key per action: `f` fetch, `s` switch, `p` push, `y` sync, `P` pull request, `d` describe, `n` new, `e` edit, `S` squash, `a` abandon, `x` split, `u` undo, `o` operation log, `w` workspaces;
+- one key per action: `f` fetch, `s` switch, `p` push, `y` sync, `P` pull request, `b` set the bookmark (bookmark view), `d` describe, `n` new, `e` edit, `S` squash, `a` abandon, `x` split, `u` undo, `o` operation log, `w` workspaces;
 - `?` opens the **key menu**: every key of the screen, grouped by what it changes (remote, local, or nothing). Select a key to see its effect, and press `Enter` to run it.
+
+### Bookmark view
+
+The bookmark view has the state of the bookmark on each remote, and two logs:
+
+| Log | What it shows | The same list in jj |
+|---|---|---|
+| **In `<b>`** | The changes that the bookmark contains. You get these changes when you switch to the bookmark or fetch it. | `jj log -r 'trunk()..<b>'` |
+| **After `<b>`, not in it** | Your changes on top of the bookmark, up to your working copy. A push of the bookmark does not send them. | `jj log -r '<b>..@'` |
+
+A jj bookmark does not move when you make new changes. So your new work is often in the "After" log. dojo shows the "After" log only when your working copy is on top of the local bookmark.
+
+To add your later changes to the bookmark:
+
+1. Press `Tab` to move to the "After" log.
+2. Select the newest change that you want in the bookmark. dojo selects the newest change with content first.
+3. Press `b`. The preview shows `jj bookmark set --revision <change> -- <b>`.
+4. Press `Enter`. The selected change and the changes below it move to the "In" log.
+5. Press `p` to push the bookmark. The `b` key changes only your local repo.
+
+jj refuses to move a bookmark backwards or sideways, so `b` cannot remove changes from a bookmark.
+
+### Previews and effects
 
 Each action first shows a **preview**: what changes (your files, the local repo, the remotes), then the exact commands. `Enter` runs them.
 
@@ -108,6 +131,7 @@ What the bookmark actions change:
 | `y` sync | can change, when your working copy is on the bookmark | your commits are rebased on the commits on `origin` | no change (sync does not push; the result box offers the push) |
 | `P` pull request | no change | can push first | `gh pr create` (GitHub) or `glab mr create` (GitLab) opens the request on the forge; dojo shows the link, it does not open a browser |
 | `s` switch | change to the bookmark's content | new empty change on the bookmark; old edits stay in their change | no change |
+| `b` set (bookmark view) | no change | the bookmark moves forward to the selected change in the "After" log (`jj bookmark set`) | no change (press `p` to push it) |
 
 `w` opens the workspace view (`dojo ws tui`): create, switch, sync, transfer and close jj workspaces (like git worktrees). `q` there goes back to the home view. When dojo has a follow-up (for example "sync, then push" after a refused push), the result box shows it, and `Enter` runs it. Full reference: [docs/tui.md](docs/tui.md).
 

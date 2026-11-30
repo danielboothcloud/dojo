@@ -148,14 +148,38 @@ fn load_bookmark_view(ctx: &Ctx, data: &HomeData, name: &str) -> Result<Bookmark
     if let Some(id) = tip {
         log.select_change(&id);
     }
+    let after = if row.local.is_some() {
+        load_after_log(ctx, name)?
+    } else {
+        None
+    };
     Ok(BookmarkView {
         row,
         log,
+        after,
+        focus: bookmark_view::Part::In,
         remotes: data.remotes.clone(),
         push_remote: data.push_remote.clone(),
         upstream_remote: data.upstream_remote.clone(),
         history_only,
     })
+}
+
+/// The log of the changes after the local bookmark, up to the working
+/// copy. `None` when there are none. The newest change with content is
+/// selected (the working copy is often an empty change).
+fn load_after_log(ctx: &Ctx, name: &str) -> Result<Option<LogPane>> {
+    let revset = bookmark_view::after(name);
+    if ctx.count(&revset) == 0 {
+        return Ok(None);
+    }
+    let (ansi, heads) =
+        jujutsu::log_graph_for_revset(&ctx.root, &revset, ctx.config.log_template.as_deref())?;
+    let mut log = LogPane::new(&ansi, heads);
+    if let Ok(newest) = ctx.change(&format!("latest(({revset}) ~ empty())")) {
+        log.select_change(&newest.change_id);
+    }
+    Ok(Some(log))
 }
 
 /// Load a screen again after a change in the repo. `None`: the screen
@@ -168,6 +192,16 @@ fn reload_screen(ctx: &Ctx, data: &HomeData, screen: Screen) -> Option<Screen> {
             let mut fresh = load_bookmark_view(ctx, data, &old.row.name).ok()?;
             if let Some(c) = old.log.selected_change() {
                 fresh.log.select_change(c);
+            }
+            // After a set, the selected change can move from "after" to
+            // "in": keep it selected there.
+            if let Some(c) = old.after.as_ref().and_then(LogPane::selected_change) {
+                let kept = fresh.after.as_mut().is_some_and(|a| a.select_change(c));
+                if kept {
+                    fresh.focus = old.focus;
+                } else if old.focus == bookmark_view::Part::After {
+                    fresh.log.select_change(c);
+                }
             }
             Some(Screen::Bookmark(Box::new(fresh)))
         }

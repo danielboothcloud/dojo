@@ -14,7 +14,7 @@ use crate::jujutsu::bookmarks::BookmarkRow;
 use crate::text_utils::truncate_end;
 
 /// From this width on, the bookmarks and the log are side by side.
-const WIDE: u16 = 100;
+pub(crate) const WIDE: u16 = 100;
 
 pub(crate) fn border_style(focused: bool) -> Style {
     if focused {
@@ -320,17 +320,26 @@ fn hint_pairs(home: &Home) -> Vec<(&'static str, String)> {
             ("d", s("describe")),
             ("e", s("edit")),
         ],
-        (None, Screen::Bookmark(_)) => vec![
-            ("Esc", s("back")),
-            ("?", s("keys")),
-            ("w", s("workspaces")),
-            ("Enter", s("change")),
-            ("p", push),
-            ("y", sync),
-            ("P", pr),
-            ("s", s("switch")),
-            ("n", s("new")),
-        ],
+        (None, Screen::Bookmark(v)) => {
+            let mut pairs = vec![
+                ("Esc", s("back")),
+                ("?", s("keys")),
+                ("w", s("workspaces")),
+                ("Enter", s("change")),
+            ];
+            if v.after.is_some() {
+                pairs.push(("Tab", s("in/after")));
+                pairs.push(("b", format!("set {}", v.row.name)));
+            }
+            pairs.extend([
+                ("p", push),
+                ("y", sync),
+                ("P", pr),
+                ("s", s("switch")),
+                ("n", s("new")),
+            ]);
+            pairs
+        }
         (None, Screen::OpLog(_)) => vec![("Esc", s("back")), ("↑↓", s("move")), ("u", s("undo"))],
         (None, Screen::Home) => vec![
             ("?", s("keys")),
@@ -751,6 +760,14 @@ mod tests {
             let screen = render(&mut home, width, 18);
             assert_snapshot(&format!("bookmark_{width}"), &screen);
         }
+        // Wide: the two logs side by side; Tab moves the focus to "After".
+        let mut home = Home::new(sample_data());
+        let view = sample_bookmark_view(&home);
+        home.open(Screen::Bookmark(Box::new(view)));
+        home.handle_key(code(KeyCode::Tab));
+        let screen = render(&mut home, 140, 18);
+        assert!(screen.contains("b set fix/goals"), "{screen}");
+        assert_snapshot("bookmark_140", &screen);
     }
 
     #[test]
