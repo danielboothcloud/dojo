@@ -6,6 +6,7 @@ use ratatui::widgets::{Block, BorderType, Clear, Paragraph, Wrap};
 use unicode_width::UnicodeWidthStr;
 
 use super::actions::{Outcome, Preview};
+use super::keymap::{self, Effect, Group, Place, Words};
 use super::state::{Home, Modal, Pane, Screen};
 use super::{bookmark_view, detail};
 use crate::flow::branches::ahead_behind;
@@ -60,8 +61,10 @@ pub(crate) fn draw(frame: &mut Frame, home: &mut Home) {
         );
     }
     draw_hints(frame, hints, home);
-    if let Some(modal) = &home.modal {
-        draw_modal(frame, area, modal);
+    match &home.modal {
+        Some(Modal::Keys { place, sel }) => draw_keys(frame, area, *place, *sel, &home.data.words),
+        Some(modal) => draw_modal(frame, area, modal),
+        None => {}
     }
 }
 
@@ -85,6 +88,11 @@ fn draw_header(frame: &mut Frame, area: Rect, home: &Home) {
     if let Some(b) = &d.current_bookmark {
         spans.push(Span::styled(" on ", dim()));
         spans.push(Span::styled(b.clone(), Style::default().fg(Color::Green)));
+    }
+    if let Some(ws) = &d.workspace {
+        spans.push(Span::styled("  workspace ", dim()));
+        spans.push(Span::styled(ws.clone(), Style::default().fg(Color::Cyan)));
+        spans.push(Span::styled(" (w)", dim()));
     }
     if !d.push_remote.is_empty() {
         spans.push(Span::styled("  push → ", dim()));
@@ -260,11 +268,11 @@ fn draw_bookmarks(frame: &mut Frame, area: Rect, home: &Home, narrow: bool) {
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
-fn hint_spans(pairs: &[(&str, &str)], width: usize) -> Line<'static> {
+fn hint_spans(pairs: &[(&str, String)], width: usize) -> Line<'static> {
     let mut spans = Vec::new();
     let mut used = 0;
     for (k, label) in pairs {
-        let w = UnicodeWidthStr::width(*k) + UnicodeWidthStr::width(*label) + 3;
+        let w = UnicodeWidthStr::width(*k) + UnicodeWidthStr::width(label.as_str()) + 3;
         if used + w > width {
             break;
         }
@@ -275,119 +283,251 @@ fn hint_spans(pairs: &[(&str, &str)], width: usize) -> Line<'static> {
     Line::from(spans)
 }
 
-fn draw_hints(frame: &mut Frame, area: Rect, home: &Home) {
-    let pairs: &[(&str, &str)] = match (&home.modal, &home.screen) {
-        (Some(Modal::Preview(p)), _) if p.runnable => &[("Enter", "run"), ("Esc", "cancel")],
-        (Some(Modal::Outcome { outcome, .. }), _) if outcome.offer.is_some() => &[
-            ("Enter", "run next step"),
-            ("Esc", "close"),
-            ("↑↓", "scroll"),
+/// The footer: the most important keys of the screen, most important
+/// first (a narrow terminal cuts the end). `?` shows all keys.
+fn hint_pairs(home: &Home) -> Vec<(&'static str, String)> {
+    let w = &home.data.words;
+    let push = format!("push→{}", w.push);
+    let sync = format!("sync←{}", w.upstream);
+    let pr = w.request_short().to_string();
+    let s = |x: &str| x.to_string();
+    match (&home.modal, &home.screen) {
+        (Some(Modal::Preview(p)), _) if p.runnable => vec![
+            ("Enter", s("run")),
+            ("Esc", s("cancel")),
+            ("↑↓", s("scroll")),
         ],
-        (Some(_), _) => &[("Esc", "close")],
-        (None, Screen::Detail(_)) => &[
-            ("Esc", "back"),
-            ("Tab", "files/diff"),
-            ("J K", "file"),
-            ("] [", "hunk"),
-            ("Space", "page"),
-            ("← →", "scroll"),
-            ("d", "describe"),
-            ("e", "edit"),
-            ("?", "help"),
+        (Some(Modal::Preview(_)), _) => vec![("Esc", s("close")), ("↑↓", s("scroll"))],
+        (Some(Modal::Outcome { outcome, .. }), _) if outcome.offer.is_some() => vec![
+            ("Enter", s("run next step")),
+            ("Esc", s("close")),
+            ("↑↓", s("scroll")),
         ],
-        (None, Screen::Bookmark(_)) => &[
-            ("Esc", "back"),
-            ("Enter", "change"),
-            ("s", "switch"),
-            ("p", "push"),
-            ("y", "sync"),
-            ("P", "pr"),
-            ("n", "new"),
-            ("?", "help"),
+        (Some(Modal::Keys { .. }), _) => vec![
+            ("j k", s("select")),
+            ("Enter", s("run")),
+            ("Esc", s("close")),
         ],
-        (None, Screen::OpLog(_)) => &[("Esc", "back"), ("↑↓", "move"), ("u", "undo")],
-        (None, Screen::Home) => &[
-            ("?", "help"),
-            ("Tab", "pane"),
-            ("Enter", "open"),
-            ("f", "fetch"),
-            ("s", "switch"),
-            ("p", "push"),
-            ("y", "sync"),
-            ("P", "pr"),
-            ("d", "describe"),
-            ("n", "new"),
-            ("u", "undo"),
-            ("q", "quit"),
+        (Some(_), _) => vec![("Esc", s("close"))],
+        (None, Screen::Detail(_)) => vec![
+            ("Esc", s("back")),
+            ("?", s("keys")),
+            ("Tab", s("files/diff")),
+            ("J K", s("file")),
+            ("] [", s("hunk")),
+            ("Space", s("page")),
+            ("← →", s("scroll")),
+            ("d", s("describe")),
+            ("e", s("edit")),
         ],
-    };
-    frame.render_widget(Paragraph::new(hint_spans(pairs, area.width as usize)), area);
+        (None, Screen::Bookmark(_)) => vec![
+            ("Esc", s("back")),
+            ("?", s("keys")),
+            ("w", s("workspaces")),
+            ("Enter", s("change")),
+            ("p", push),
+            ("y", sync),
+            ("P", pr),
+            ("s", s("switch")),
+            ("n", s("new")),
+        ],
+        (None, Screen::OpLog(_)) => vec![("Esc", s("back")), ("↑↓", s("move")), ("u", s("undo"))],
+        (None, Screen::Home) => vec![
+            ("?", s("keys")),
+            ("w", s("workspaces")),
+            ("Enter", s("open")),
+            ("f", s("fetch")),
+            ("p", push),
+            ("y", sync),
+            ("P", pr),
+            ("s", s("switch")),
+            ("n", s("new")),
+            ("d", s("describe")),
+            ("u", s("undo")),
+            ("q", s("quit")),
+        ],
+    }
 }
 
-/// Keys for the help box.
-const HELP: &[(&str, &str)] = &[
-    ("Tab h l", "switch between the log and the bookmarks"),
-    ("j k ↑ ↓", "move the selection"),
-    (
-        "Enter",
-        "log: show the change; bookmarks: show the bookmark",
-    ),
-    ("Esc q", "go back (on the first screen, q quits)"),
-    ("f", "fetch from all remotes"),
-    ("s", "switch to the bookmark"),
-    ("p", "push the bookmark (log: the current work)"),
-    ("y", "sync the bookmark with the forge"),
-    ("P", "open a pull request"),
-    ("d", "describe the change (editor)"),
-    ("n", "new change on top of the change"),
-    ("e", "edit the change"),
-    ("S", "squash the change into its parent"),
-    ("a", "abandon the change"),
-    ("x", "split the change (diff editor)"),
-    ("u", "undo the last jj operation"),
-    ("o", "operation log"),
-    ("w", "workspaces (dojo ws tui)"),
-    ("r", "refresh"),
-    ("", ""),
-    ("Change:", ""),
-    ("Tab", "move between the files and the diff"),
-    ("j k", "files: select a file; diff: scroll"),
-    ("J K", "next / previous file"),
-    ("] [", "next / previous hunk"),
-    ("Space PgUp", "page down / up"),
-    ("← →", "scroll long lines"),
-];
+fn draw_hints(frame: &mut Frame, area: Rect, home: &Home) {
+    let pairs = hint_pairs(home);
+    frame.render_widget(
+        Paragraph::new(hint_spans(&pairs, area.width as usize)),
+        area,
+    );
+}
 
-fn modal_lines(modal: &Modal) -> (String, Vec<Line<'static>>, Style) {
-    match modal {
-        Modal::Help => {
-            let lines = HELP
-                .iter()
-                .map(|(k, v)| {
-                    Line::from(vec![
-                        Span::styled(format!("{k:<9}"), key_style()),
-                        Span::raw((*v).to_string()),
-                    ])
-                })
-                .collect();
-            (
-                " Keys ".to_string(),
-                lines,
-                Style::default().fg(Color::Cyan),
-            )
+/// Width of the labels in the effect rows ("Your files", ...).
+const EFFECT_LABEL: usize = 12;
+
+/// The "what changes" rows, wrapped to `width`.
+fn effect_lines(effect: &Effect, width: usize) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
+    for (label, text) in effect.rows() {
+        let changes = !text.starts_with("No change");
+        let style = if changes {
+            Style::default().fg(Color::Yellow)
+        } else {
+            Style::default().fg(Color::Green)
+        };
+        let wrapped = keymap::wrap(text, width.saturating_sub(EFFECT_LABEL), 0);
+        for (i, part) in wrapped.into_iter().enumerate() {
+            let head = if i == 0 {
+                format!("{label:<EFFECT_LABEL$}")
+            } else {
+                " ".repeat(EFFECT_LABEL)
+            };
+            lines.push(Line::from(vec![
+                Span::styled(head, dim()),
+                Span::styled(part, if i == 0 { style } else { Style::default() }),
+            ]));
         }
+    }
+    lines
+}
+
+/// Extra text for keys that only show something.
+fn about(key: &str) -> &'static str {
+    match key {
+        "w" => {
+            "Opens the workspace view (dojo ws tui). A jj workspace is one more \
+             working directory of the same repo, like a git worktree. There you \
+             create (n), switch to (Enter), sync (s), transfer (t) and close (x) \
+             workspaces. q in the workspace view comes back here."
+        }
+        "o" => {
+            "Shows the jj operation log. Each jj command and each dojo action is \
+             one operation. Esc comes back."
+        }
+        "Enter" => {
+            "Log: shows the files and the diff of the change. Bookmarks: shows \
+             the bookmark, its state on each remote, and its changes."
+        }
+        _ => "Changes nothing.",
+    }
+}
+
+/// The key menu (`?`): the keys of the screen in groups, and what the
+/// selected key changes.
+fn draw_keys(frame: &mut Frame, area: Rect, place: Place, sel: usize, words: &Words) {
+    let keys = keymap::keys_for(place);
+    let width = area.width.saturating_sub(4).min(90).max(20.min(area.width));
+    let inner_w = width.saturating_sub(2).max(1) as usize;
+
+    // The list: a header line per group, one line per key.
+    let mut list: Vec<Line<'static>> = Vec::new();
+    let mut sel_row = 0;
+    let mut group: Option<Group> = None;
+    for (i, k) in keys.iter().enumerate() {
+        if group != Some(k.group) {
+            if group.is_some() {
+                list.push(Line::raw(""));
+            }
+            group = Some(k.group);
+            let color = match k.group {
+                Group::Remote => Color::Magenta,
+                Group::Local => Color::Yellow,
+                Group::View => Color::Green,
+            };
+            list.push(Line::styled(
+                truncate_end(k.group.title(), inner_w),
+                Style::default().fg(color).bold(),
+            ));
+        }
+        let selected = i == sel;
+        if selected {
+            sel_row = list.len();
+        }
+        let marker = if selected { "▶ " } else { "  " };
+        let name = words.fill(k.name, None);
+        let mut line = Line::from(vec![
+            Span::styled(marker, key_style()),
+            Span::styled(format!("{:<6}", k.key), key_style()),
+            Span::raw(truncate_end(&name, inner_w.saturating_sub(8))),
+        ]);
+        if selected {
+            line = line.style(Style::default().bg(Color::Rgb(40, 44, 52)));
+        }
+        list.push(line);
+    }
+
+    // The detail of the selected key.
+    let mut detail: Vec<Line<'static>> = vec![Line::styled("─".repeat(inner_w), dim())];
+    if let Some(k) = keys.get(sel) {
+        detail.push(Line::styled(
+            truncate_end(&words.fill(k.name, None), inner_w),
+            Style::default().bold(),
+        ));
+        match Effect::of(k, words, None) {
+            Some(effect) => detail.extend(effect_lines(&effect, inner_w)),
+            None => detail.extend(
+                keymap::wrap(about(k.key), inner_w, 0)
+                    .into_iter()
+                    .map(Line::raw),
+            ),
+        }
+    }
+    detail.push(Line::from(vec![
+        Span::styled("j k", key_style()),
+        Span::styled(" select  ", dim()),
+        Span::styled("Enter", key_style()),
+        Span::styled(" run  ", dim()),
+        Span::styled("Esc", key_style()),
+        Span::styled(" close  ", dim()),
+        Span::styled("or press the key", dim()),
+    ]));
+
+    let max_h = area.height.saturating_sub(2).max(3.min(area.height));
+    let want = list.len() + detail.len() + 2;
+    let height = u16::try_from(want).unwrap_or(u16::MAX).min(max_h);
+    let x = area.x + (area.width.saturating_sub(width)) / 2;
+    let y = area.y + (area.height.saturating_sub(height)) / 2;
+    let rect = Rect::new(x, y, width, height);
+    frame.render_widget(Clear, rect);
+    let block = Block::bordered()
+        .title(" Keys: what each key does ")
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(Color::Cyan));
+    let inner = block.inner(rect);
+    frame.render_widget(block, rect);
+
+    // The detail keeps its height when it fits; the list scrolls.
+    let detail_h = u16::try_from(detail.len())
+        .unwrap_or(u16::MAX)
+        .min(inner.height.saturating_sub(3));
+    let [list_area, detail_area] =
+        Layout::vertical([Constraint::Min(1), Constraint::Length(detail_h)]).areas(inner);
+    let visible = list_area.height as usize;
+    let first = sel_row.saturating_sub(visible.saturating_sub(1));
+    // Show the group header of the first key when it fits.
+    let first = if sel_row < visible { 0 } else { first };
+    frame.render_widget(
+        Paragraph::new(list).scroll((u16::try_from(first).unwrap_or(0), 0)),
+        list_area,
+    );
+    frame.render_widget(Paragraph::new(detail), detail_area);
+}
+
+fn modal_lines(modal: &Modal, inner_w: usize) -> (String, Vec<Line<'static>>, Style) {
+    match modal {
+        Modal::Keys { .. } => (String::new(), Vec::new(), Style::default()),
         Modal::Running(text) => (
             " Running ".to_string(),
             vec![Line::raw(text.clone())],
             Style::default().fg(Color::Yellow),
         ),
-        Modal::Preview(p) => preview_lines(p),
+        Modal::Preview(p) => preview_lines(p, inner_w),
         Modal::Outcome { outcome, .. } => outcome_lines(outcome),
     }
 }
 
-fn preview_lines(p: &Preview) -> (String, Vec<Line<'static>>, Style) {
+fn preview_lines(p: &Preview, inner_w: usize) -> (String, Vec<Line<'static>>, Style) {
     let mut lines = Vec::new();
+    if let Some(effect) = &p.effect {
+        lines.push(Line::styled("What changes:", Style::default().bold()));
+        lines.extend(effect_lines(effect, inner_w));
+        lines.push(Line::raw(""));
+    }
     if !p.commands.is_empty() {
         lines.push(Line::styled("dojo runs:", dim()));
         for (cmd, why) in &p.commands {
@@ -478,13 +618,14 @@ fn outcome_lines(o: &Outcome) -> (String, Vec<Line<'static>>, Style) {
 }
 
 fn draw_modal(frame: &mut Frame, area: Rect, modal: &Modal) {
-    let (title, lines, border) = modal_lines(modal);
     let scroll = match modal {
         Modal::Outcome { scroll, .. } => *scroll,
+        Modal::Preview(p) => p.scroll,
         _ => 0,
     };
     let width = area.width.saturating_sub(4).min(84).max(20.min(area.width));
     let inner_w = width.saturating_sub(2).max(1) as usize;
+    let (title, lines, border) = modal_lines(modal, inner_w);
     // Wrapped height estimate (each line takes ceil(width / inner_w) rows).
     let rows: usize = lines
         .iter()
@@ -617,7 +758,8 @@ mod tests {
         let mut home = Home::new(sample_data());
         home.modal = Some(Modal::Preview(Preview {
             action: HomeAction::Sync("fix/goals".into()),
-            title: "Sync fix/goals with the forge".into(),
+            title: "Sync fix/goals with fix/goals@origin".into(),
+            effect: HomeAction::Sync("fix/goals".into()).effect(&home.data.words),
             commands: vec![
                 (
                     "jj git fetch --remote origin --remote sundae".into(),
@@ -631,8 +773,9 @@ mod tests {
             dojo: Some("dojo sync fix/goals".into()),
             note: Some("dojo can run more commands after the fetch.".into()),
             runnable: true,
+            scroll: 0,
         }));
-        assert_snapshot("preview_80", &render(&mut home, 80, 20));
+        assert_snapshot("preview_80", &render(&mut home, 80, 30));
         home.modal = Some(Modal::Outcome {
             outcome: Outcome {
                 title: "Push fix/goals".into(),
@@ -656,6 +799,71 @@ mod tests {
             scroll: 0,
         });
         assert_snapshot("outcome_50", &render(&mut home, 50, 20));
+    }
+
+    #[test]
+    fn snapshot_key_menu() {
+        let mut home = Home::new(sample_data());
+        home.handle_key(key('?'));
+        assert!(matches!(home.modal, Some(Modal::Keys { .. })));
+        // Select the third key (y: sync), to show its effect.
+        home.handle_key(key('j'));
+        home.handle_key(key('j'));
+        assert_snapshot("keys_80", &render(&mut home, 80, 40));
+        // Short terminal: the list scrolls, the selection stays visible.
+        for _ in 0..12 {
+            home.handle_key(key('j'));
+        }
+        let screen = render(&mut home, 60, 24);
+        assert!(screen.contains("▶ w"), "{screen}");
+        assert_snapshot("keys_60", &screen);
+    }
+
+    #[test]
+    fn key_menu_runs_the_selected_key() {
+        let mut home = Home::new(sample_data());
+        home.handle_key(key('?'));
+        // The first entry is fetch.
+        assert_eq!(
+            home.handle_key(code(KeyCode::Enter)),
+            crate::tui::home::state::Intent::Preview(HomeAction::Fetch)
+        );
+        assert!(home.modal.is_none());
+        // Pressing a listed key runs it.
+        home.handle_key(key('?'));
+        assert_eq!(
+            home.handle_key(key('w')),
+            crate::tui::home::state::Intent::Workspaces
+        );
+        // Esc only closes.
+        home.handle_key(key('?'));
+        assert_eq!(
+            home.handle_key(code(KeyCode::Esc)),
+            crate::tui::home::state::Intent::None
+        );
+        assert!(home.modal.is_none());
+    }
+
+    #[test]
+    fn footer_always_offers_keys_and_workspaces() {
+        for width in [50, 80, 120] {
+            let mut home = Home::new(sample_data());
+            let screen = render(&mut home, width, 12);
+            let footer = screen.lines().last().unwrap();
+            assert!(footer.contains("? keys"), "{footer}");
+            assert!(footer.contains("w workspaces"), "{footer}");
+        }
+        let mut home = Home::new(sample_data());
+        let screen = render(&mut home, 120, 12);
+        assert!(screen.contains("push→sundae"), "{screen}");
+        assert!(screen.contains("sync←origin"), "{screen}");
+        assert!(screen.contains("workspace default (w)"), "{screen}");
+        // At 80 columns the header still shows the push remote.
+        let screen = render(&mut home, 80, 12);
+        assert!(
+            screen.lines().next().unwrap().contains("push → sundae"),
+            "{screen}"
+        );
     }
 
     #[test]

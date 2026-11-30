@@ -1,4 +1,4 @@
- dojo  dojo  @ rtssmotx on fix/goals  push → sundae
+ dojo  dojo  @ rtssmotx on fix/goals  workspace default (w)  push → sundae
 ╭ Bookmark ────────────────────────────────────────────────────────────────────╮
 │fix/goals  local qsspzlzn                                                     │
 │@sundae  same as local                                                        │
@@ -15,4 +15,4 @@
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
- Esc back  Enter change  s switch  p push  y sync  P pr  n new  ? help
+ Esc back  ? keys  w workspaces  Enter change  p push→sundae  y sync←origin

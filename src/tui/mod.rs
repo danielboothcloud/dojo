@@ -3897,6 +3897,17 @@ fn drain_pending_handoff(
 }
 
 pub fn run() -> Result<()> {
+    run_view(false).map(|_| ())
+}
+
+/// Open the workspace view from the dojo home view (`w`). Returns true when
+/// the user only quit (`q`), so the home view opens again. Returns false
+/// after a switch or a close that changes the directory: dojo then ends.
+pub(crate) fn run_from_home() -> Result<bool> {
+    run_view(true)
+}
+
+fn run_view(from_home: bool) -> Result<bool> {
     let repo_root = jujutsu::workspace_root()?;
     let current_root = jujutsu::current_workspace_root()?;
     let mut workspaces = jujutsu::list_workspaces(&repo_root)?;
@@ -3946,6 +3957,10 @@ pub fn run() -> Result<()> {
         action_history,
         history_path,
     );
+
+    if from_home {
+        app.workspace_list.quit_label = " home  ";
+    }
 
     // Sync graph to initially selected workspace
     app.sync_graph_to_selection();
@@ -4032,10 +4047,10 @@ pub fn run() -> Result<()> {
     match app.action {
         Some(Action::SwitchTo(path)) => shell::apply_switch_cd(&path)?,
         Some(Action::CloseCd { origin, safety }) => shell::apply_close_cd(&origin, &safety)?,
-        _ => {}
+        _ => return Ok(from_home),
     }
 
-    Ok(())
+    Ok(false)
 }
 
 #[cfg(test)]

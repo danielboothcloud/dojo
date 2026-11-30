@@ -1,4 +1,4 @@
- dojo  dojo  @ rtssmotx on fix/goals  push → sundae
+ dojo  dojo  @ rtssmotx on fix/goals  workspace default (w)  push → sundae
 ╭ Change qsspzlzn ─────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │fix goals                                                                                                             │
 │qsspzlznyywr  commit 72fc598a61f3  Forge <forge@example.com>  2026-11-25 14:00                                        │
@@ -21,4 +21,4 @@
 │                          ││                                                                                          │
 ╰──────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────╯
 
- Esc back  Tab files/diff  J K file  ] [ hunk  Space page  ← → scroll  d describe  e edit  ? help
+ Esc back  ? keys  Tab files/diff  J K file  ] [ hunk  Space page  ← → scroll  d describe  e edit

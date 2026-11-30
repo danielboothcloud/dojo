@@ -1,4 +1,4 @@
- dojo  dojo  @ rtssmotx on fix/goals  push → sunda
+ dojo  dojo  @ rtssmotx on fix/goals  workspace de
 ╭ Log · Tab: bookmarks ──────────────────────────╮
 │▶@  rtssmotx test@example.com 2026-11-25 15:00 3│
 │ ╭ ✗ Push fix/goals ──────────────────────────╮ │

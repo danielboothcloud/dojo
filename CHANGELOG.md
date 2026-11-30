@@ -20,6 +20,10 @@ dojo is a fork of [daeh/jujutsu-gi](https://github.com/daeh/jujutsu-gi) (`ji`). 
 - After a push of the working-copy change, `dojo push` starts a new empty change on top of it, so the pushed commit stays unchanged.
 - A user config file: `$XDG_CONFIG_HOME/dojo/config.toml`. New keys: `protected` (default `["main"]`), `push-remote`, and `upstream-remote`.
 - Home TUI: bookmarks and log panes, the change detail with the coloured diff, and keys for fetch, switch, push, sync, pr, describe, new, edit, squash, abandon, split, undo, and the operation log. Each key shows a preview of the commands first.
+- Home TUI key menu (`?`), like the lazygit keybindings menu: the keys of the screen grouped by what they change (remote, local, nothing), the effect of the selected key on your files, the local repo and the remotes, and `Enter` to run it.
+- The command preview starts with "What changes": your files, the local repo, and the remotes (for example "Sync does not push", or "`gh pr create` creates a pull request on GitHub").
+- The home footer names the remotes (`p push→sundae`, `y sync←origin`, `P PR`/`P MR`) and always shows `? keys` and `w workspaces`. The header shows the current jj workspace.
+- `q` in the workspace view goes back to the home view when `w` opened it. The workspace hint `s sync` is now `s sync 2 workspaces`.
 - CI on Linux (latest jj and jj 0.47) and macOS; a release workflow with static musl binaries for x86_64 and aarch64 Linux and a `SHA256SUMS` file.
 
 

@@ -16,6 +16,7 @@
 mod actions;
 mod bookmark_view;
 mod detail;
+mod keymap;
 mod log_pane;
 mod state;
 mod view;
@@ -35,6 +36,7 @@ use crate::jujutsu::{self, diff};
 use actions::{HomeAction, Outcome};
 use bookmark_view::BookmarkView;
 use detail::Detail;
+use keymap::Words;
 use log_pane::LogPane;
 use state::{Home, HomeData, Intent, Modal, Screen};
 
@@ -48,6 +50,20 @@ enum Exit {
 }
 
 pub fn run() -> Result<()> {
+    // `w` opens the workspace view; `q` there comes back here.
+    loop {
+        match run_home()? {
+            Exit::Quit => return Ok(()),
+            Exit::Workspaces => {
+                if !super::run_from_home()? {
+                    return Ok(());
+                }
+            }
+        }
+    }
+}
+
+fn run_home() -> Result<Exit> {
     let root = jujutsu::current_workspace_root()?;
     let mut ctx = match Ctx::load_at(root) {
         Ok(ctx) => ctx,
@@ -55,7 +71,8 @@ pub fn run() -> Result<()> {
             // For example a repo without remotes: the workspace view still
             // works there.
             eprintln!("dojo: {e:#}\nOpening the workspace view (dojo ws tui) instead.");
-            return super::run();
+            super::run()?;
+            return Ok(Exit::Quit);
         }
     };
     let mut data = load_data(&ctx)?;
@@ -65,10 +82,7 @@ pub fn run() -> Result<()> {
     let mut session = Session::enter()?;
     let result = event_loop(&mut session, &mut home, &mut ctx);
     session.leave();
-    match result? {
-        Exit::Quit => Ok(()),
-        Exit::Workspaces => super::run(),
-    }
+    result
 }
 
 /// Load everything the home view shows. Called at start and after each
@@ -79,6 +93,7 @@ fn load_data(ctx: &Ctx) -> Result<HomeData> {
         jujutsu::log_graph_with_heads(&ctx.root, ctx.config.log_template.as_deref())
             .unwrap_or_else(|e| (format!("jj log failed: {e:#}"), Vec::new()));
     let repo_root = jujutsu::workspace_root().unwrap_or_else(|_| ctx.root.clone());
+    let workspace = current_workspace(ctx, &repo_root);
     Ok(HomeData {
         repo_name: config::resolve_repo_name(&ctx.config, &repo_root),
         remotes: ctx.remotes.display_order(),
@@ -90,7 +105,20 @@ fn load_data(ctx: &Ctx) -> Result<HomeData> {
         working_copy: ctx.change("@").ok().map(|c| c.change_id),
         current_bookmark: flow::push::current_bookmark(ctx).ok().flatten(),
         identity_hint: None,
+        words: Words::from_ctx(ctx),
+        workspace,
     })
+}
+
+/// The name of the workspace that dojo runs in.
+fn current_workspace(ctx: &Ctx, repo_root: &std::path::Path) -> Option<String> {
+    let entries = jujutsu::list_workspace_entries(repo_root).ok()?;
+    let canon = |p: &std::path::Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    let here = canon(&ctx.root);
+    entries
+        .iter()
+        .find(|e| !e.path.as_os_str().is_empty() && canon(&e.path) == here)
+        .map(|e| e.name.clone())
 }
 
 fn load_detail(ctx: &Ctx, rev: &str) -> Result<Detail> {
@@ -238,7 +266,11 @@ fn handle_intent(
             home.status = Some(("Refreshed.".to_string(), false));
         }
         Intent::Preview(action) => {
-            home.modal = Some(Modal::Preview(actions::preview(ctx, &action)));
+            home.modal = Some(Modal::Preview(actions::preview(
+                ctx,
+                &action,
+                &home.data.words,
+            )));
         }
         Intent::Run(action) => run_action(session, home, ctx, &action)?,
         Intent::OpenDetail(rev) => match load_detail(ctx, &rev) {
@@ -277,15 +309,15 @@ fn run_action(
             Err(e) => lines.extend(format!("{e:#}").lines().map(str::to_string)),
         }
         Outcome {
-            title: action.title(),
+            title: action.title(&home.data.words),
             lines,
             ok,
             offer: None,
         }
     } else {
-        home.modal = Some(Modal::Running(action.title()));
+        home.modal = Some(Modal::Running(action.title(&home.data.words)));
         session.terminal.draw(|f| view::draw(f, home))?;
-        actions::execute(ctx, action)
+        actions::execute(ctx, action, &home.data.words)
     };
     refresh(ctx, home);
     if outcome.ok && outcome.offer.is_none() && action.interactive() {

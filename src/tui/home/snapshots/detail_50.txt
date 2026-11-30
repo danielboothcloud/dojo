@@ -1,4 +1,4 @@
- dojo  dojo  @ rtssmotx on fix/goals  push → sunda
+ dojo  dojo  @ rtssmotx on fix/goals  workspace de
 ╭ Change qsspzlzn ───────────────────────────────╮
 │fix goals                                       │
 │qsspzlznyywr  commit 72fc598a61f3  Forge <forge…│
@@ -21,4 +21,4 @@
 │   21 │+added line                              █
 ╰────────────────────────────────────────────────▼
 
- Esc back  Tab files/diff  J K file  ] [ hunk
+ Esc back  ? keys  Tab files/diff  J K file

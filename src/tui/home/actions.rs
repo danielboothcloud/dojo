@@ -5,6 +5,7 @@
 
 use anyhow::Result;
 
+use super::keymap::{self, Effect, Words};
 use crate::cli_run::render_fetch;
 use crate::flow::{
     self, Ctx, Offer, OfferAction, Reporter, Runner, Step, StepRecord, fetch, pr, push, switch,
@@ -48,18 +49,64 @@ impl HomeAction {
     }
 
     /// Short title for the preview and output boxes.
-    pub(crate) fn title(&self) -> String {
+    pub(crate) fn title(&self, words: &Words) -> String {
         match self {
             Self::Fetch => "Fetch from all remotes".to_string(),
             Self::Switch(b) => format!("Switch to {b}"),
-            Self::Push(Some(b)) => format!("Push {b}"),
-            Self::Push(None) => "Push the current work".to_string(),
-            Self::PushChange(rev) => format!("Push change {rev} with a new push-* bookmark"),
-            Self::PushAs { rev, name } => format!("Push change {rev} as {name}"),
-            Self::Sync(b) => format!("Sync {b} with the forge"),
-            Self::Pr(b) => format!("Open a pull request for {b}"),
+            Self::Push(Some(b)) => format!("Push {b} to {}", words.push),
+            Self::Push(None) => format!("Push the current work to {}", words.push),
+            Self::PushChange(rev) => format!(
+                "Push change {rev} to {} with a new push-* bookmark",
+                words.push
+            ),
+            Self::PushAs { rev, name } => {
+                format!("Push change {rev} to {} as {name}", words.push)
+            }
+            Self::Sync(b) => format!("Sync {b} with {b}@{}", words.upstream),
+            Self::Pr(b) => format!(
+                "Open a {} on {} for {b}",
+                words.request(),
+                words.forge_name()
+            ),
             Self::Jj { label, .. } => label.clone(),
         }
+    }
+
+    /// The key of the action in the key catalog (`keymap.rs`).
+    pub(crate) fn key(&self) -> Option<&'static str> {
+        Some(match self {
+            Self::Fetch => "f",
+            Self::Switch(_) => "s",
+            Self::Push(_) | Self::PushChange(_) | Self::PushAs { .. } => "p",
+            Self::Sync(_) => "y",
+            Self::Pr(_) => "P",
+            Self::Jj { args, .. } => match args.first().map(String::as_str) {
+                Some("describe") => "d",
+                Some("new") => "n",
+                Some("edit") => "e",
+                Some("squash") => "S",
+                Some("abandon") => "a",
+                Some("split") => "x",
+                Some("undo") => "u",
+                _ => return None,
+            },
+        })
+    }
+
+    /// The bookmark that the action works on, when it is known.
+    pub(crate) fn bookmark(&self) -> Option<&str> {
+        match self {
+            Self::Switch(b) | Self::Push(Some(b)) | Self::Sync(b) | Self::Pr(b) => Some(b),
+            Self::PushAs { name, .. } => Some(name),
+            Self::PushChange(_) => Some("a new push-* bookmark"),
+            _ => None,
+        }
+    }
+
+    /// What the action changes: your files, the local repo, the remotes.
+    pub(crate) fn effect(&self, words: &Words) -> Option<Effect> {
+        let info = keymap::info(self.key()?)?;
+        Effect::of(info, words, self.bookmark())
     }
 
     /// The same action as a dojo command line, when there is one.
@@ -118,6 +165,8 @@ pub(crate) fn offer_action(offer: &Offer) -> HomeAction {
 pub(crate) struct Preview {
     pub action: HomeAction,
     pub title: String,
+    /// What the action changes, in words.
+    pub effect: Option<Effect>,
     /// `(command, why)` pairs.
     pub commands: Vec<(String, String)>,
     pub dojo: Option<String>,
@@ -126,6 +175,8 @@ pub(crate) struct Preview {
     pub note: Option<String>,
     /// False when the dry run failed; the preview then only explains.
     pub runnable: bool,
+    /// Lines scrolled off the top of the box (a short terminal).
+    pub scroll: u16,
 }
 
 /// What happened when an action ran.
@@ -260,7 +311,7 @@ fn push_options(action: &HomeAction) -> push::PushOptions {
 }
 
 /// Dry-run the action to show its commands.
-pub(crate) fn preview(ctx: &Ctx, action: &HomeAction) -> Preview {
+pub(crate) fn preview(ctx: &Ctx, action: &HomeAction, words: &Words) -> Preview {
     let mut collect = Collect::default();
     let mut runner = Runner::new(&ctx.root, true, &mut collect);
     let result = match action {
@@ -281,11 +332,13 @@ pub(crate) fn preview(ctx: &Ctx, action: &HomeAction) -> Preview {
         .collect();
     let mut p = Preview {
         action: action.clone(),
-        title: action.title(),
+        title: action.title(words),
+        effect: action.effect(words),
         commands,
         dojo: action.dojo_command(),
         note: None,
         runnable: true,
+        scroll: 0,
     };
     match result {
         Err(e) => {
@@ -314,7 +367,7 @@ pub(crate) fn preview(ctx: &Ctx, action: &HomeAction) -> Preview {
 }
 
 /// Run the action (not for interactive ones; see [`run_interactive_args`]).
-pub(crate) fn execute(ctx: &Ctx, action: &HomeAction) -> Outcome {
+pub(crate) fn execute(ctx: &Ctx, action: &HomeAction, words: &Words) -> Outcome {
     let mut collect = Collect::default();
     let mut runner = Runner::new(&ctx.root, false, &mut collect);
     let result = run_flow(ctx, &mut runner, action);
@@ -331,7 +384,7 @@ pub(crate) fn execute(ctx: &Ctx, action: &HomeAction) -> Outcome {
         }
     };
     Outcome {
-        title: action.title(),
+        title: action.title(words),
         lines,
         ok,
         offer,
@@ -380,6 +433,30 @@ mod tests {
                 bookmark: "b".into()
             })),
             HomeAction::Pr("b".into())
+        );
+    }
+
+    #[test]
+    fn every_action_has_an_effect() {
+        let words = Words::default();
+        let actions = [
+            HomeAction::Fetch,
+            HomeAction::Switch("b".into()),
+            HomeAction::Push(None),
+            HomeAction::PushChange("abc".into()),
+            HomeAction::Sync("b".into()),
+            HomeAction::Pr("b".into()),
+            HomeAction::jj("Undo", &["undo"], "", false),
+            HomeAction::jj("Split", &["split", "--revision", "abc"], "", true),
+        ];
+        for a in actions {
+            assert!(a.effect(&words).is_some(), "{a:?} has no effect text");
+        }
+        let sync = HomeAction::Sync("fix/goals".into()).effect(&words).unwrap();
+        assert!(
+            sync.repo.contains("to fix/goals on the forge"),
+            "{}",
+            sync.repo
         );
     }
 

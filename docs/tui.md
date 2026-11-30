@@ -14,7 +14,8 @@ Start both from any directory inside a [jj](https://jj-vcs.github.io) repository
 - A header line: the repo name, the working-copy change (`@`), the current bookmark, and the push remote.
 - The **log pane** (left): the `jj log` graph with jj's colours (or your `log-template`). `▶` marks the selected change. dojo starts here, on the working copy.
 - The **bookmarks pane** (right): one row per bookmark. The columns are the local change, one column per remote (`@sundae`, `@origin`), and notes. A remote column shows ahead/behind against the local bookmark (`=`, `+2`, `-1`, `+2-1`), or the remote's change id when there is no local bookmark. A dim cell means that the local bookmark does not track that remote.
-- A status line and a line of key hints.
+- A status line and a line of key hints. The hints name the remotes: `p push→sundae`, `y sync←origin`, `P PR` (or `P MR` on GitLab). `? keys` and `w workspaces` are always first.
+- The header also shows the jj workspace that dojo runs in, for example `workspace default (w)`.
 
 From 100 columns, the two panes are side by side. On a narrower terminal, dojo shows one pane at a time; `Tab` switches.
 
@@ -53,9 +54,38 @@ From 100 columns, the files are left of the diff. On a narrower terminal, the fi
 
 The change keys (`d`, `n`, `e`, `S`, `a`, `x`, `u`) also work here.
 
+### Key menu
+
+`?` opens the key menu, like the keybindings menu of lazygit. It lists every key of the current screen in three groups:
+
+- **Remote**: talks to the remotes and the forge (`f`, `p`, `y`, `P`).
+- **Local**: changes the local repo or your files, not the remotes (`s`, `n`, `e`, `d`, `S`, `x`, `a`, `u`).
+- **View**: changes nothing (`Enter`, `Tab`, `w`, `o`, `r`, `q`, and on the change detail `J`, `K`, `]`, `[`, `v`).
+
+Below the list, the menu shows what the selected key changes. `j`/`k` select a key, `Enter` runs it, and `Esc` closes the menu. You can also press the key of an entry.
+
+### What each action changes
+
+The key menu and the preview use the same texts (from `src/tui/home/keymap.rs`):
+
+| Key | Your files | Local repo | Remotes and forge |
+|---|---|---|---|
+| `f` fetch | No change. | Downloads new commits and updates the remote bookmarks (for example `main@origin`). jj moves a tracked local bookmark forward when it has no commits of its own. | No change. dojo only downloads. |
+| `p` push | No change. | Can give an undescribed change a description, create or move the bookmark onto your work, and start a new empty change on top. | Uploads the bookmark to the push remote. In a Sundae session, Sundae forwards it to `origin` in the same push, and the forge can start CI. |
+| `y` sync | Can change. When your working copy is on the bookmark, jj moves it on top of the new commits, and your files show them. Conflicts are possible. Your edits are not lost. | Fetches, then rebases your commits on the bookmark on top of the commits that others pushed to it on `origin`. | No change. Sync does not push. After the sync, the result box offers the push, and `Enter` runs it. |
+| `P` pull request | No change. | Can push first, as `p` does. | Pushes the bookmark when the push remote does not have it yet. Then `gh pr create` (GitHub) or `glab mr create` (GitLab) creates a pull request or merge request from the bookmark into the default branch. dojo does not open a browser: the result box shows the link that `gh` or `glab` prints. |
+| `s` switch | Change to the content of the bookmark. | Starts a new empty change on top of the bookmark (`jj new`). The edits in your old change stay in that change. | No change. dojo fetches first when it does not know the bookmark. |
+| `n` new | Change to the content of the selected change. | Starts a new empty change on top of it and makes it your working copy. | No change. |
+| `e` edit | Change to the content of the selected change. | Makes the selected change your working copy. | No change. |
+| `d` describe | No change. | Changes the description (your editor). | No change. |
+| `S` squash | No change. | Moves the edits of the change into its parent and removes the change. | No change. |
+| `x` split | No change. | Splits the change in two (the diff editor). | No change. |
+| `a` abandon | Can change, when the change is below your working copy. | Removes the change. Its children move to its parent. | No change. |
+| `u` undo | Can change back. | Reverts the last jj operation (any jj command, not only dojo). | No change. A push or a pull request stays on the remote. |
+
 ### Command preview
 
-Every key that changes something first opens a preview box. The box lists the exact commands (`$ jj ...`) and why dojo runs each one. For the bookmark workflows the preview is a dry run of the same code that `dojo push`, `dojo sync`, and the other commands use. Press `Enter` to run, or `Esc` to cancel. If the action cannot run now (for example a push of a bookmark that exists only on the remote), the box says why.
+Every key that changes something first opens a preview box. The box starts with **What changes**: the effect on your files, on the local repo, and on the remotes, as in the table above. Then it lists the exact commands (`$ jj ...`) and why dojo runs each one. For the bookmark workflows the preview is a dry run of the same code that `dojo push`, `dojo sync`, and the other commands use. Press `Enter` to run, or `Esc` to cancel. `j`/`k` scroll a box that is taller than the terminal. If the action cannot run now (for example a push of a bookmark that exists only on the remote), the box says why.
 
 After the run, a result box shows each command, jj's output, and dojo's message. If dojo has a follow-up (for example `dojo sync` after a "forge has commits you lack" refusal, then the push after the sync), the result box shows it with its commands. Press `Enter` to run it.
 
@@ -82,9 +112,9 @@ Commands that need the terminal (`jj describe`, `jj squash` when jj asks for a d
 | `x` | Split the change (`jj split --revision <id>`, opens the diff editor) |
 | `u` | Undo the last jj operation (`jj undo`) |
 | `o` | Operation log (`Esc` goes back) |
-| `w` | Leave the home view and open the workspace view |
+| `w` | Open the workspace view. `q` there comes back to the home view |
 | `r` | Refresh (dojo also refreshes when another jj command changes the repo) |
-| `?` | Help |
+| `?` | Key menu: every key, what it changes, and `Enter` to run it |
 | `Ctrl+c` | Quit |
 
 The change keys (`d`, `n`, `e`, `S`, `a`, `x`) act on the selected change in a log, on the shown change in the change detail, or on the local change of the selected bookmark. The bookmark keys (`s`, `p`, `y`, `P`) act on the selected bookmark in the bookmarks pane, on the bookmark of the bookmark view, or else on the current bookmark (see `dojo status`).

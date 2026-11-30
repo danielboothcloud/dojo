@@ -94,9 +94,22 @@ Global flags: `--json` (a JSON report with every step, for agents and scripts), 
 - the **log** graph (left) and the **bookmarks** (right, local and per remote), side by side on a wide terminal, one at a time (`Tab`) on a narrow one;
 - `Enter` on a bookmark opens the **bookmark view**: its state on each remote and the log of its changes;
 - `Enter` on a change opens the **change detail**: the description, the changed files, and the diff of each file with line numbers and the changed words marked (`J`/`K` file, `]`/`[` hunk);
-- one key per action: `f` fetch, `s` switch, `p` push, `y` sync, `P` pull request, `d` describe, `n` new, `e` edit, `S` squash, `a` abandon, `x` split, `u` undo, `o` operation log, `w` workspaces, `?` help.
+- one key per action: `f` fetch, `s` switch, `p` push, `y` sync, `P` pull request, `d` describe, `n` new, `e` edit, `S` squash, `a` abandon, `x` split, `u` undo, `o` operation log, `w` workspaces;
+- `?` opens the **key menu**: every key of the screen, grouped by what it changes (remote, local, or nothing). Select a key to see its effect, and press `Enter` to run it.
 
-Each action first shows a **preview** of the exact commands; `Enter` runs them. When dojo has a follow-up (for example "sync, then push" after a refused push), the result box shows it, and `Enter` runs it. Full reference: [docs/tui.md](docs/tui.md).
+Each action first shows a **preview**: what changes (your files, the local repo, the remotes), then the exact commands. `Enter` runs them.
+
+What the bookmark actions change:
+
+| Key | Your files | Local repo | Remotes and forge |
+|---|---|---|---|
+| `f` fetch | no change | remote bookmarks update | no change (download only) |
+| `p` push | no change | can describe the change, move the bookmark, add an empty change on top | the bookmark goes to the push remote; Sundae forwards it to `origin` |
+| `y` sync | can change, when your working copy is on the bookmark | your commits are rebased on the commits on `origin` | no change (sync does not push; the result box offers the push) |
+| `P` pull request | no change | can push first | `gh pr create` (GitHub) or `glab mr create` (GitLab) opens the request on the forge; dojo shows the link, it does not open a browser |
+| `s` switch | change to the bookmark's content | new empty change on the bookmark; old edits stay in their change | no change |
+
+`w` opens the workspace view (`dojo ws tui`): create, switch, sync, transfer and close jj workspaces (like git worktrees). `q` there goes back to the home view. When dojo has a follow-up (for example "sync, then push" after a refused push), the result box shows it, and `Enter` runs it. Full reference: [docs/tui.md](docs/tui.md).
 
 ## Sundae sessions
 

@@ -1,0 +1,40 @@
+ dojo  dojo  @ rtssmotx on fix/goals  workspace default (w)  push → sundae
+╭ Log · Tab: bookmarks ────────────────────────────────────────────────────────╮
+│▶╭ Keys: what each key does ────────────────────────────────────────────────╮ │
+│ │Remote: talks to the remotes and the forge                                │ │
+│ │  f     Fetch from all remotes                                            │ │
+│ │  p     Push the bookmark to sundae                                       │ │
+│ │▶ y     Sync the bookmark with origin                                     │ │
+│ │  P     Open a pull request on GitHub                                     │ │
+│ │                                                                          │ │
+│ │Local: changes this repo or your files, not the remotes                   │ │
+│ │  s     Switch to the bookmark                                            │ │
+│ │  n     New change on top of the change                                   │ │
+│ │  e     Edit the change                                                   │ │
+│ │  d     Describe the change                                               │ │
+│ │  S     Squash the change into its parent                                 │ │
+│ │  x     Split the change                                                  │ │
+│ │  a     Abandon the change                                                │ │
+│ │  u     Undo the last jj operation                                        │ │
+│ │                                                                          │ │
+│ │View: changes nothing                                                     │ │
+│ │  Enter Open the selected change or bookmark                              │ │
+│ │  Tab   Next pane                                                         │ │
+│ │  w     Workspaces: create, switch, sync, close                           │ │
+│ │  o     Operation log (what jj and dojo did)                              │ │
+│ │  r     Refresh                                                           │ │
+│ │  q     Quit dojo                                                         │ │
+│ │──────────────────────────────────────────────────────────────────────────│ │
+│ │Sync the bookmark with origin                                             │ │
+│ │Your files  Can change. When your working copy is on the bookmark, jj     │ │
+│ │            moves it on top of the new commits, and your files show them. │ │
+│ │            Conflicts are possible. Your edits are not lost.              │ │
+│ │Local repo  Fetches, then rebases your commits on the bookmark on top of  │ │
+│ │            the commits that others pushed to the bookmark on origin.     │ │
+│ │Remotes     No change. Sync does not push. After the sync, the result box │ │
+│ │            offers the push, and Enter runs it.                           │ │
+│ │j k select  Enter run  Esc close  or press the key                        │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+ j k select  Enter run  Esc close

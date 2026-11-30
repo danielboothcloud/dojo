@@ -1,0 +1,24 @@
+ dojo  dojo  @ rtssmotx on fix/goals  workspace default (w)
+╭ ╭ Keys: what each key does ────────────────────────────╮─╮
+│▶│  n     New change on top of the change               │ │
+│ │  e     Edit the change                               │ │
+│ │  d     Describe the change                           │ │
+│ │  S     Squash the change into its parent             │ │
+│ │  x     Split the change                              │c│
+│ │  a     Abandon the change                            │ │
+│ │  u     Undo the last jj operation                    │ │
+│ │                                                      │ │
+│ │View: changes nothing                                 │ │
+│ │  Enter Open the selected change or bookmark          │ │
+│ │  Tab   Next pane                                     │ │
+│ │▶ w     Workspaces: create, switch, sync, close       │ │
+│ │──────────────────────────────────────────────────────│ │
+│ │Workspaces: create, switch, sync, close               │ │
+│ │Opens the workspace view (dojo ws tui). A jj workspace│ │
+│ │is one more working directory of the same repo, like a│ │
+│ │git worktree. There you create (n), switch to (Enter),│ │
+│ │sync (s), transfer (t) and close (x) workspaces. q in │ │
+│ │the workspace view comes back here.                   │ │
+╰─│j k select  Enter run  Esc close  or press the key    │─╯
+  ╰──────────────────────────────────────────────────────╯
+ j k select  Enter run  Esc close

@@ -31,6 +31,9 @@ pub(crate) struct WorkspaceList {
     desc_area: Rect,
     /// Total content height in wrapped lines (set during draw).
     desc_content_height: u16,
+    /// Label of the `q` hint: " exit  ", or " home  " when the dojo home
+    /// view opened this view (`q` then goes back to it).
+    pub(crate) quit_label: &'static str,
 }
 
 impl WorkspaceList {
@@ -55,6 +58,7 @@ impl WorkspaceList {
             desc_scroll: 0,
             desc_area: Rect::default(),
             desc_content_height: 0,
+            quit_label: " exit  ",
         };
         s.sort_workspaces();
         let idx = selected_name
@@ -242,10 +246,10 @@ impl WorkspaceList {
         // shortness ratatui's solver will shrink the list below Min(1).
         let mut hints: Vec<super::key_hints::Hint> = vec![
             super::key_hints::key_pair("?", " help  "),
-            super::key_hints::key_pair("q", " exit  "),
+            super::key_hints::key_pair("q", self.quit_label),
             super::key_hints::key_pair("Enter", " switch  "),
             super::key_hints::key_pair("n", " new  "),
-            super::key_hints::key_pair("s", " sync  "),
+            super::key_hints::key_pair("s", " sync 2 workspaces  "),
             super::key_hints::key_pair("x", " close  "),
             super::key_hints::key_pair("t", " transfer  "),
             super::key_hints::key_pair("b", " bookmarks  "),

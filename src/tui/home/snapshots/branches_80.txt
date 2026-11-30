@@ -1,4 +1,4 @@
- dojo  dojo  @ rtssmotx on fix/goals  push → sundae
+ dojo  dojo  @ rtssmotx on fix/goals  workspace default (w)  push → sundae
 ╭ Bookmarks · Tab: log · Enter: open ──────────────────────────────────────────╮
 │  BOOKMARK   LOCAL    @sundae @origin NOTES                                   │
 │▶ fix/goals  qsspzlzn =       +1                                              │
@@ -13,4 +13,4 @@
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
- ? help  Tab pane  Enter open  f fetch  s switch  p push  y sync  P pr
+ ? keys  w workspaces  Enter open  f fetch  p push→sundae  y sync←origin  P PR

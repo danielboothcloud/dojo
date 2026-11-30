@@ -6,6 +6,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use super::actions::{HomeAction, Outcome, Preview, offer_action};
 use super::bookmark_view::BookmarkView;
 use super::detail::Detail;
+use super::keymap::{self, Place, Words};
 use super::log_pane::LogPane;
 use crate::jujutsu::bookmarks::BookmarkRow;
 use crate::tui::op_log_pane::OpLogPane;
@@ -28,6 +29,10 @@ pub(crate) struct HomeData {
     pub current_bookmark: Option<String>,
     /// Set when jj has no user name or email.
     pub identity_hint: Option<String>,
+    /// Names of the remotes and the forge, for the key texts.
+    pub words: Words,
+    /// Name of the jj workspace that dojo runs in.
+    pub workspace: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,7 +56,11 @@ pub(crate) enum Modal {
         outcome: Outcome,
         scroll: u16,
     },
-    Help,
+    /// The key menu (`?`): the keys of `place`, `sel` is the selected one.
+    Keys {
+        place: Place,
+        sel: usize,
+    },
 }
 
 /// What the event loop must do after a key.
@@ -167,6 +176,16 @@ impl Home {
         self.screen = self.back.pop().unwrap_or(Screen::Home);
     }
 
+    /// The screen on top, for the key menu.
+    pub(crate) fn place(&self) -> Place {
+        match &self.screen {
+            Screen::Home => Place::Home,
+            Screen::Bookmark(_) => Place::Bookmark,
+            Screen::Detail(_) => Place::Detail,
+            Screen::OpLog(_) => Place::OpLog,
+        }
+    }
+
     pub(crate) fn selected_bookmark(&self) -> Option<&BookmarkRow> {
         self.data.rows.get(self.bookmark_sel)
     }
@@ -243,15 +262,49 @@ impl Home {
         };
         match modal {
             Modal::Running(_) => Intent::None,
-            Modal::Help => {
+            Modal::Keys { place, sel } => {
+                let keys = keymap::keys_for(*place);
+                let chosen = match key.code {
+                    KeyCode::Down | KeyCode::Char('j') => {
+                        *sel = (*sel + 1).min(keys.len().saturating_sub(1));
+                        return Intent::None;
+                    }
+                    KeyCode::Up | KeyCode::Char('k') => {
+                        *sel = sel.saturating_sub(1);
+                        return Intent::None;
+                    }
+                    KeyCode::Char('g') | KeyCode::Home => {
+                        *sel = 0;
+                        return Intent::None;
+                    }
+                    KeyCode::Char('G') | KeyCode::End => {
+                        *sel = keys.len().saturating_sub(1);
+                        return Intent::None;
+                    }
+                    KeyCode::Esc | KeyCode::Char('?' | 'q') => None,
+                    KeyCode::Enter => keys.get(*sel).map(|k| k.code),
+                    // Press the key of an entry to run it.
+                    code => keys.iter().find(|k| k.code == code).map(|k| k.code),
+                };
                 self.modal = None;
-                Intent::None
+                match chosen {
+                    Some(code) => self.handle_key(KeyEvent::new(code, KeyModifiers::NONE)),
+                    None => Intent::None,
+                }
             }
             Modal::Preview(p) => match key.code {
                 KeyCode::Enter | KeyCode::Char('y') if p.runnable => {
                     let action = p.action.clone();
                     self.modal = None;
                     Intent::Run(action)
+                }
+                KeyCode::Down | KeyCode::Char('j') => {
+                    p.scroll = p.scroll.saturating_add(1);
+                    Intent::None
+                }
+                KeyCode::Up | KeyCode::Char('k') => {
+                    p.scroll = p.scroll.saturating_sub(1);
+                    Intent::None
                 }
                 KeyCode::Esc | KeyCode::Char('n' | 'q') | KeyCode::Enter => {
                     self.modal = None;
@@ -344,7 +397,10 @@ impl Home {
     fn common_key(&mut self, code: KeyCode) -> Intent {
         match code {
             KeyCode::Char('?') => {
-                self.modal = Some(Modal::Help);
+                self.modal = Some(Modal::Keys {
+                    place: self.place(),
+                    sel: 0,
+                });
                 Intent::None
             }
             KeyCode::Char('r') => Intent::Refresh,
@@ -545,6 +601,14 @@ pub(crate) mod tests {
             working_copy: Some(wc.into()),
             current_bookmark: Some("fix/goals".into()),
             identity_hint: None,
+            words: Words {
+                push: "sundae".into(),
+                upstream: "origin".into(),
+                fetch: vec!["sundae".into(), "origin".into()],
+                sundae: true,
+                forge: Some(crate::jujutsu::remotes::Forge::GitHub),
+            },
+            workspace: Some("default".into()),
         }
     }
 
@@ -667,10 +731,12 @@ pub(crate) mod tests {
         home.modal = Some(Modal::Preview(Preview {
             action: HomeAction::Fetch,
             title: String::new(),
+            effect: None,
             commands: Vec::new(),
             dojo: None,
             note: None,
             runnable: true,
+            scroll: 0,
         }));
         assert_eq!(
             home.handle_key(code(KeyCode::Enter)),

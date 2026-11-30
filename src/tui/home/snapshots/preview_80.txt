@@ -1,7 +1,17 @@
- dojo  dojo  @ rtssmotx on fix/goals  push → sundae
+ dojo  dojo  @ rtssmotx on fix/goals  workspace default (w)  push → sundae
 ╭ Log · Tab: bookmarks ────────────────────────────────────────────────────────╮
 │▶@  rtssmotx test@example.com 2026-11-25 15:00 3d015f14                       │
-│ ╭ Sync fix/goals with the forge ───────────────────────────────────────────╮ │
+│ │  (empty) (no description set)                                              │
+│ ╭ Sync fix/goals with fix/goals@origin ────────────────────────────────────╮ │
+│ │What changes:                                                             │ │
+│ │Your files  Can change. When your working copy is on the bookmark, jj     │ │
+│ │            moves it on top of the new commits, and your files show them. │ │
+│ │            Conflicts are possible. Your edits are not lost.              │ │
+│ │Local repo  Fetches, then rebases your commits on fix/goals on top of the │ │
+│ │            commits that others pushed to fix/goals on origin.            │ │
+│ │Remotes     No change. Sync does not push. After the sync, the result box │ │
+│ │            offers the push, and Enter runs it.                           │ │
+│ │                                                                          │ │
 │ │dojo runs:                                                                │ │
 │ │$ jj git fetch --remote origin --remote sundae                            │ │
 │ │    get new commits from the remotes                                      │ │
@@ -17,4 +27,4 @@
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
- Enter run  Esc cancel
+ Enter run  Esc cancel  ↑↓ scroll
